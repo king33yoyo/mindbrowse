@@ -1,0 +1,27 @@
+{
+  "$schema": "https://raw.githubusercontent.com/nickel-org/nickel.rs/master/schemas/tauri.config.schema.json",
+  "productName": "MindBrowse",
+  "version": "0.1.0",
+  "identifier": "com.mindbrowse.app",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:1420",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "title": "MindBrowse",
+    "windows": [
+      {
+        "title": "MindBrowse",
+        "width": 1280,
+        "height": 800,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  }
+}
