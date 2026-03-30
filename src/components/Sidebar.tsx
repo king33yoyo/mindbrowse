@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import type { Message, SearchResult } from "../types";
 
 export default function Sidebar() {
@@ -18,22 +19,89 @@ export default function Sidebar() {
     setMessages((m) => [...m, { role: "user", content: q }]);
     setLoading(true);
 
-    // Simulated AI response - will be replaced with Tauri commands
-    setTimeout(() => {
-      const fakeSources: SearchResult[] = [
-        { title: "Example Source 1", url: "https://example.com/1", snippet: "Relevant information about your query..." },
-        { title: "Example Source 2", url: "https://example.com/2", snippet: "More details on the topic..." },
-      ];
+    try {
+      // Read configs from localStorage
+      const aiStr = localStorage.getItem("mindbrowse-ai");
+      const searchStr = localStorage.getItem("mindbrowse-search");
+
+      const ai = aiStr
+        ? JSON.parse(aiStr)
+        : { apiUrl: "", apiKey: "", model: "", temperature: 0.7 };
+      const search = searchStr
+        ? JSON.parse(searchStr)
+        : { searxngUrl: "https://searx.be", maxResults: 5 };
+
+      if (!ai.apiKey) {
+        setMessages((m) => [
+          ...m,
+          {
+            role: "assistant",
+            content:
+              "⚠️ API Key 未配置。\n\n请点击右上角 ⚙️ Settings，配置 AI 模型的 API Key 后再试。",
+          },
+        ]);
+        setLoading(false);
+        return;
+      }
+
+      // 1. Search web
+      const searchResults: SearchResult[] = await invoke("search_web", {
+        query: q,
+        maxResults: search.maxResults,
+        searxngUrl: search.searxngUrl,
+      });
+
+      if (!searchResults.length) {
+        setMessages((m) => [
+          ...m,
+          {
+            role: "assistant",
+            content: "未找到相关搜索结果，请尝试其他关键词。",
+          },
+        ]);
+        setLoading(false);
+        return;
+      }
+
+      // 2. Fetch content for top 3 results
+      const topResults = searchResults.slice(0, 3);
+      const contentPromises = topResults.map(async (r, i) => {
+        try {
+          const text: string = await invoke("fetch_content", { url: r.url });
+          return `[Source ${i + 1}] ${r.title}\nURL: ${r.url}\n${text.slice(0, 3000)}`;
+        } catch {
+          return `[Source ${i + 1}] ${r.title}\nURL: ${r.url}\n${r.snippet}`;
+        }
+      });
+      const contents = await Promise.all(contentPromises);
+
+      const context = contents.join("\n\n---\n\n");
+
+      // 3. Ask AI
+      const answer: string = await invoke("ask_ai", {
+        question: q,
+        context,
+        apiUrl: ai.apiUrl,
+        apiKey: ai.apiKey,
+        model: ai.model,
+        temperature: ai.temperature,
+      });
+
+      setMessages((m) => [
+        ...m,
+        { role: "assistant", content: answer, sources: searchResults },
+      ]);
+    } catch (err) {
       setMessages((m) => [
         ...m,
         {
           role: "assistant",
-          content: `This is a simulated AI response for: "${q}".\n\nOnce Tauri backend is configured, this will use your configured LLM API to provide real answers with source citations.`,
-          sources: fakeSources,
+          content: `❌ 出错了：${err}`,
         },
       ]);
+    } finally {
       setLoading(false);
-    }, 1000);
+    }
   };
 
   return (

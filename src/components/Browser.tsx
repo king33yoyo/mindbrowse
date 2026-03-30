@@ -1,4 +1,5 @@
 import { useState, useCallback } from "react";
+import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 
 interface Props {
   onToggleSidebar: () => void;
@@ -9,36 +10,67 @@ export default function Browser({ onToggleSidebar, onOpenSettings }: Props) {
   const [url, setUrl] = useState("https://www.google.com");
   const [inputValue, setInputValue] = useState("");
 
+  const openInNewWindow = useCallback(async (targetUrl: string) => {
+    try {
+      // Use unique label based on URL hash to allow multiple windows
+      const label = `browser_${Date.now()}`;
+      const webview = new WebviewWindow(label, {
+        url: targetUrl,
+        title: "MindBrowse",
+        width: 1200,
+        height: 800,
+        center: true,
+      });
+      webview.once("tauri://error", (e) => {
+        console.error("Failed to open window:", e);
+      });
+    } catch (err) {
+      console.error("Failed to create window:", err);
+    }
+  }, []);
+
   const navigate = useCallback(() => {
     const val = inputValue.trim();
     if (!val) return;
+    let targetUrl: string;
     if (/^https?:\/\//.test(val)) {
-      setUrl(val);
+      targetUrl = val;
     } else if (/^[\w-]+\.[\w]{2,}/.test(val)) {
-      setUrl("https://" + val);
+      targetUrl = "https://" + val;
     } else {
-      setUrl(`https://www.google.com/search?q=${encodeURIComponent(val)}`);
+      targetUrl = `https://www.google.com/search?q=${encodeURIComponent(val)}`;
     }
-  }, [inputValue]);
+    setUrl(targetUrl);
+    openInNewWindow(targetUrl);
+  }, [inputValue, openInNewWindow]);
 
   return (
     <div className="flex flex-col h-full">
       {/* Toolbar */}
       <div className="flex items-center gap-2 px-3 py-2 bg-gray-900 border-b border-gray-800">
         {/* Nav buttons */}
-        <button className="p-1.5 rounded hover:bg-gray-800 text-gray-400 hover:text-gray-200 transition">
+        <button
+          onClick={() => openInNewWindow(url)}
+          className="p-1.5 rounded hover:bg-gray-800 text-gray-400 hover:text-gray-200 transition"
+          title="Open in new window"
+        >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
           </svg>
         </button>
-        <button className="p-1.5 rounded hover:bg-gray-800 text-gray-400 hover:text-gray-200 transition">
+        <button
+          onClick={() => openInNewWindow(url)}
+          className="p-1.5 rounded hover:bg-gray-800 text-gray-400 hover:text-gray-200 transition"
+          title="Open in new window"
+        >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
           </svg>
         </button>
         <button
-          onClick={() => setUrl((u) => u)}
+          onClick={() => openInNewWindow(url)}
           className="p-1.5 rounded hover:bg-gray-800 text-gray-400 hover:text-gray-200 transition"
+          title="Refresh / Open in new window"
         >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -85,14 +117,13 @@ export default function Browser({ onToggleSidebar, onOpenSettings }: Props) {
         </button>
       </div>
 
-      {/* Web content - using iframe for web preview */}
-      <div className="flex-1 bg-white">
-        <iframe
-          src={url}
-          className="w-full h-full border-none"
-          sandbox="allow-same-origin allow-scripts allow-forms allow-popups"
-          title="browser"
-        />
+      {/* Placeholder - web pages open in new WebviewWindows */}
+      <div className="flex-1 bg-gray-950 flex flex-col items-center justify-center gap-3 text-gray-500">
+        <svg className="w-16 h-16 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
+        </svg>
+        <p className="text-sm">Enter a URL or search query above to open in a new window</p>
+        <p className="text-xs text-gray-600">Current URL: {url}</p>
       </div>
     </div>
   );
